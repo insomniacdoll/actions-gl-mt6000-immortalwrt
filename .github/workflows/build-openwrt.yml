@@ -134,12 +134,25 @@ jobs:
       run: cd openwrt && ./scripts/feeds update -a
 
     - name: Install feeds
-      run: cd openwrt && ./scripts/feeds install -a
+      working-directory: openwrt
+      run: |
+        # Indexes include optional applications whose Kconfig dependencies form cycles.
+        # Install the requested feed packages and let the feed tool resolve dependencies.
+        awk '/^CONFIG_PACKAGE_.+=[ym]$/ {
+               sub(/^CONFIG_PACKAGE_/, ""); sub(/=[ym]$/, ""); wanted[$0] = 1
+             }
+             $1 == "Package:" && ($2 in wanted) { print $2; delete wanted[$2] }' \
+          "$GITHUB_WORKSPACE/$CONFIG_FILE" feeds/*.index > "$RUNNER_TEMP/profile-packages"
+        mapfile -t packages < "$RUNNER_TEMP/profile-packages"
+        ./scripts/feeds install "${packages[@]}"
+        # Base-tree recipes also reference packages and the LuCI Samba app (autosamba).
+        ./scripts/feeds install -a -p packages
+        ./scripts/feeds install luci-app-samba4
 
     - name: Load custom configuration
       run: |
         [ -e files ] && mv files openwrt/files
-        [ -e $CONFIG_FILE ] && mv $CONFIG_FILE openwrt/.config
+        cp "$CONFIG_FILE" openwrt/.config
         chmod +x $DIY_P2_SH
         cd openwrt
         $GITHUB_WORKSPACE/$DIY_P2_SH
@@ -153,9 +166,20 @@ jobs:
 
     - name: Download package
       id: package
+      shell: bash
       run: |
         cd openwrt
-        make defconfig
+        make defconfig 2>&1 | tee "$RUNNER_TEMP/defconfig.log"
+        if grep -Fq 'error: recursive dependency detected' "$RUNNER_TEMP/defconfig.log"; then
+          echo "::error::Kconfig reported a dependency cycle"
+          exit 1
+        fi
+        # Verify built-in LuCI apps and proxy settings against the resolved configuration.
+        grep -E '^(CONFIG_PACKAGE_(luci-app-[[:alnum:]-]+|luci-app-passwall2_Basic_Core_All|adguardhome|xray-core|sing-box|hysteria|naiveproxy|tuic-client|v2ray-plugin|opkg)=y|CONFIG_SING_BOX_BUILD_NAIVE_OUTBOUND=y|# CONFIG_USE_APK is not set)$' \
+          "$GITHUB_WORKSPACE/$CONFIG_FILE" > "$RUNNER_TEMP/expected-config"
+        while IFS= read -r setting; do
+          grep -Fxq "$setting" .config || { echo "::error::defconfig did not retain $setting"; exit 1; }
+        done < "$RUNNER_TEMP/expected-config"
         make download -j8
         find dl -size -1024c -exec ls -l {} \;
         find dl -size -1024c -exec rm -f {} \;
@@ -184,23 +208,25 @@ jobs:
 
     - name: Organize files
       id: organize
-      if: env.UPLOAD_FIRMWARE == 'true' && !cancelled()
+      if: steps.compile.outcome == 'success' && (env.UPLOAD_FIRMWARE == 'true' || env.UPLOAD_RELEASE == 'true') && !cancelled()
       run: |
-        cd openwrt/bin/targets/*/*
+        cd openwrt/bin/targets/mediatek/filogic
+        images=(*-glinet_gl-mt6000-squashfs-sysupgrade.bin)
+        [[ ${#images[@]} -eq 1 && -s "${images[0]}" ]] || { echo "::error::Missing MT6000 sysupgrade image"; exit 1; }
         rm -rf packages
         echo "FIRMWARE=$PWD" >> $GITHUB_ENV
         echo "status=success" >>$GITHUB_OUTPUT
 
     - name: Upload firmware directory
       uses: actions/upload-artifact@v6
-      if: steps.organize.outputs.status == 'success' && !cancelled()
+      if: steps.organize.outputs.status == 'success' && env.UPLOAD_FIRMWARE == 'true' && !cancelled()
       with:
         name: OpenWrt_firmware${{ env.DEVICE_NAME }}${{ env.FILE_DATE }}
         path: ${{ env.FIRMWARE }}
 
     - name: Upload firmware to cowtransfer
       id: cowtransfer
-      if: steps.organize.outputs.status == 'success' && env.UPLOAD_COWTRANSFER == 'true' && !cancelled()
+      if: steps.organize.outputs.status == 'success' && env.UPLOAD_FIRMWARE == 'true' && env.UPLOAD_COWTRANSFER == 'true' && !cancelled()
       run: |
         curl -fsSL git.io/file-transfer | sh
         ./transfer cow --block 2621440 -s -p 64 --no-progress ${FIRMWARE} 2>&1 | tee cowtransfer.log
@@ -209,7 +235,7 @@ jobs:
 
     - name: Upload firmware to WeTransfer
       id: wetransfer
-      if: steps.organize.outputs.status == 'success' && env.UPLOAD_WETRANSFER == 'true' && !cancelled()
+      if: steps.organize.outputs.status == 'success' && env.UPLOAD_FIRMWARE == 'true' && env.UPLOAD_WETRANSFER == 'true' && !cancelled()
       run: |
         curl -fsSL git.io/file-transfer | sh
         ./transfer wet -s -p 16 --no-progress ${FIRMWARE} 2>&1 | tee wetransfer.log
@@ -218,15 +244,16 @@ jobs:
 
     - name: Generate release tag
       id: tag
-      if: env.UPLOAD_RELEASE == 'true' && !cancelled()
+      if: steps.organize.outcome == 'success' && env.UPLOAD_RELEASE == 'true' && !cancelled()
       run: |
         echo "release_tag=$(date +"%Y.%m.%d-%H%M")" >>$GITHUB_OUTPUT
-        touch release.txt
+        echo "This ImmortalWrt firmware for the GL-MT6000 includes PassWall2 with Xray and sing-box." > release.txt
         [ $UPLOAD_COWTRANSFER = true ] && echo "🔗 [Cowtransfer](${{ steps.cowtransfer.outputs.url }})" >> release.txt
         [ $UPLOAD_WETRANSFER = true ] && echo "🔗 [WeTransfer](${{ steps.wetransfer.outputs.url }})" >> release.txt
         echo "status=success" >>$GITHUB_OUTPUT
 
     - name: Upload firmware to release
+      id: release
       uses: softprops/action-gh-release@v3
       if: steps.tag.outputs.status == 'success' && !cancelled()
       env:
@@ -235,6 +262,7 @@ jobs:
         tag_name: ${{ steps.tag.outputs.release_tag }}
         body_path: release.txt
         files: ${{ env.FIRMWARE }}/*
+        fail_on_unmatched_files: true
 
     - name: Delete workflow runs
       uses: Mattraks/delete-workflow-runs@v2
@@ -246,7 +274,7 @@ jobs:
 
     - name: Remove old Releases
       uses: actions/github-script@v8
-      if: env.UPLOAD_RELEASE == 'true' && !cancelled()
+      if: steps.release.outcome == 'success' && !cancelled()
       with:
         script: |
           const releases = await github.paginate(github.rest.repos.listReleases, {
