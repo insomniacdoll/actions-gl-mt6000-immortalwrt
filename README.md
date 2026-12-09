@@ -2,7 +2,7 @@
 
 This repository builds firmware for the GL-MT6000 from [ImmortalWrt](https://github.com/immortalwrt/immortalwrt). The image uses opkg and includes PassWall2 with both Xray and sing-box, along with AdGuard Home, SmartDNS, and ZeroTier. The default LAN address on a fresh configuration is `192.168.88.1`.
 
-OpenClash is also included. Use its LuCI interface to install or update the Mihomo core.
+OpenClash uses the stable Mihomo core included in the firmware. The build tracks the `main` branch of the Nikki feed and selects its `mihomo-meta` package. [Mihomo package recipe](https://github.com/nikkinikki-org/OpenWrt-nikki/blob/main/mihomo-meta/Makefile)
 
 ## Download the firmware
 

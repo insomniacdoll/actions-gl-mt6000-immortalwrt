@@ -175,7 +175,7 @@ jobs:
           exit 1
         fi
         # Verify built-in LuCI apps and proxy settings against the resolved configuration.
-        grep -E '^(CONFIG_PACKAGE_(luci-app-[[:alnum:]-]+|luci-app-passwall2_Basic_Core_All|adguardhome|xray-core|sing-box|hysteria|naiveproxy|tuic-client|v2ray-plugin|opkg)=y|CONFIG_SING_BOX_BUILD_NAIVE_OUTBOUND=y|# CONFIG_USE_APK is not set)$' \
+        grep -E '^(CONFIG_PACKAGE_(luci-app-[[:alnum:]-]+|luci-app-passwall2_Basic_Core_All|adguardhome|xray-core|sing-box|hysteria|naiveproxy|tuic-client|v2ray-plugin|mihomo-meta|opkg)=y|CONFIG_SING_BOX_BUILD_NAIVE_OUTBOUND=y|# CONFIG_USE_APK is not set)$' \
           "$GITHUB_WORKSPACE/$CONFIG_FILE" > "$RUNNER_TEMP/expected-config"
         while IFS= read -r setting; do
           grep -Fxq "$setting" .config || { echo "::error::defconfig did not retain $setting"; exit 1; }
@@ -190,6 +190,8 @@ jobs:
         cd openwrt
         echo -e "$(nproc) thread compile"
         make -j$(nproc) || make -j1 || make -j1 V=s
+        cores=(build_dir/target-*/root-mediatek/etc/openclash/core/clash_meta)
+        [[ ${#cores[@]} -eq 1 && -f "${cores[0]}" && -x "${cores[0]}" ]] || { echo "::error::OpenClash core missing from the firmware root"; exit 1; }
         echo "status=success" >>$GITHUB_OUTPUT
         grep '^CONFIG_TARGET.*DEVICE.*=y' .config | sed -r 's/.*DEVICE_(.*)=y/\1/' > DEVICE_NAME
         [ -s DEVICE_NAME ] && echo "DEVICE_NAME=_$(cat DEVICE_NAME)" >> $GITHUB_ENV
