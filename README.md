@@ -4,6 +4,8 @@ This repository builds firmware for the GL-MT6000 from [ImmortalWrt](https://git
 
 OpenClash uses the stable Mihomo core included in the firmware. The build tracks the `main` branch of the Nikki feed and selects its `mihomo-meta` package. [Mihomo package recipe](https://github.com/nikkinikki-org/OpenWrt-nikki/blob/main/mihomo-meta/Makefile)
 
+The image uses firewall4 and nftables for PassWall2 transparent proxying and UPnP. dnsmasq-full supports nftset and ipset. QoSify uses eBPF for traffic classification and CAKE for queue management. Shaping starts disabled on a fresh install. Set the WAN upload and download rates in LuCI before enabling it.
+
 ## Download the firmware
 
 Open the latest release and download the file ending in `-glinet_gl-mt6000-squashfs-sysupgrade.bin` for an OpenWrt sysupgrade. The project keeps the three most recent published releases. [GitHub Releases](https://github.com/insomniacdoll/actions-gl-mt6000-immortalwrt/releases)
@@ -14,7 +16,7 @@ Each successful workflow run also provides two artifacts. `OpenWrt_firmware_…`
 
 GitHub Actions is scheduled to build every Wednesday at 00:00 UTC (08:00 in Shanghai). To start a build manually, open **Actions → Build OpenWrt**, choose **Run workflow**, select `master`, and confirm. [Build workflow](https://github.com/insomniacdoll/actions-gl-mt6000-immortalwrt/actions/workflows/build-openwrt.yml)
 
-Each run fetches ImmortalWrt and its packages and LuCI feeds from `master`. The PassWall2 interface and additional proxy packages come from the official PassWall project's `main` branches. After `make defconfig`, the workflow checks that the selected LuCI apps and proxy cores are still built into the image. It publishes a release only after finding a nonempty GL-MT6000 sysupgrade image.
+Each run fetches ImmortalWrt and its packages and LuCI feeds from `master`. The PassWall2 interface and additional proxy packages come from the official PassWall project's `main` branches. After `make defconfig`, the workflow checks that the selected LuCI apps and proxy cores are still built into the image. CI also verifies the firewall and QoSify packages in the firmware manifest and publishes the resolved `config.full` alongside the GL-MT6000 sysupgrade image. CI installs clang-22 and llvm-22 from Ubuntu packages and uses the host toolchain under `/usr/lib/llvm-22` for QoSify’s eBPF program.
 
 ## Customize a build
 
