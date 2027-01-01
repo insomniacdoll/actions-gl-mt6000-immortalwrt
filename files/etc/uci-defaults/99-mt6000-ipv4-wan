@@ -1,0 +1,27 @@
+#!/bin/sh
+# Run after 12_network-generate-ula and 15_odhcpd, before network startup.
+# Keep the WAN6 definition for LuCI and the IPv6 stack for local discovery.
+if uci -q get network.wan6 >/dev/null; then
+	uci set network.wan6.auto='0' || exit 1
+	uci set network.wan6.disabled='1' || exit 1
+fi
+if uci -q get network.wan >/dev/null; then
+	uci set network.wan.ipv6='0' || exit 1
+fi
+uci -q delete network.globals.ula_prefix
+uci -q delete network.lan.ip6assign
+
+if uci -q get dhcp.lan >/dev/null; then
+	uci set dhcp.lan.ra='disabled' || exit 1
+	uci set dhcp.lan.dhcpv6='disabled' || exit 1
+	uci set dhcp.lan.ndp='disabled' || exit 1
+	uci set dhcp.lan.ra_slaac='0' || exit 1
+	uci set dhcp.lan.ra_dns='0' || exit 1
+	uci -q delete dhcp.lan.ra_flags
+fi
+if uci -q get 'dhcp.@dnsmasq[0]' >/dev/null; then
+	uci set 'dhcp.@dnsmasq[0].filter_aaaa=1' || exit 1
+fi
+
+# The boot service commits changes after processing all uci-defaults.
+exit 0

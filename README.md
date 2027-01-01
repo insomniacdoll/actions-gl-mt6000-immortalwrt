@@ -2,6 +2,14 @@
 
 GitHub Actions builds [ImmortalWrt master](https://github.com/immortalwrt/immortalwrt) every Wednesday at 00:00 UTC (08:00 in Shanghai). The GL-MT6000 uses the `glinet_gl-mt6000` profile on `mediatek/filogic`. The default LAN address is `192.168.88.1`.
 
+## Network defaults
+
+WireGuard includes the kernel module, `wg` and LuCI support. In **Network → Interfaces → Add new interface**, select **WireGuard VPN**. The image contains no WireGuard keys, peers or open VPN ports.
+
+The WAN uses IPv4. On the first boot after each flash, **including upgrades that keep settings**, the [network defaults](files/etc/uci-defaults/99-mt6000-ipv4-wan) disable WAN6 autostart, WAN IPv6 negotiation, LAN prefix assignment, router advertisements, DHCPv6 and NDP proxying. They clear the automatic ULA prefix and enable AAAA filtering in the first dnsmasq instance. IPv4 DHCP and LAN IPv6 link-local discovery remain available.
+
+The [sysctl settings](files/etc/sysctl.d/98-local-v4.conf) disable IPv6 forwarding and IPv6 on the GL-MT6000 WAN device (`eth1`). The [firewall rules](files/etc/nftables.d/98-local-v4.nft) reject outbound and forwarded IPv6 on that device. To enable public IPv6 after flashing, remove both `98-local-v4` files from `/etc/sysctl.d/` and `/etc/nftables.d/`, restore the WAN6, LAN and DNS settings in LuCI, and reboot.
+
 ## Build outputs
 
 The workflow keeps the three latest [GitHub Releases](https://github.com/insomniacdoll/actions-gl-mt6000-immortalwrt/releases). In **Actions**, download `OpenWrt_firmware_*` for the firmware and metadata or `OpenWrt_bin_*` for the full build output, including compiled packages.
@@ -28,7 +36,7 @@ The build uses all feeds in [feeds.conf.default](feeds.conf.default). Only repos
 ## Main packages
 
 - **Administration** — LuCI with Simplified Chinese translations, Argon, system statistics, ttyd and Wake-on-LAN.
-- **Networking** — firewall4, nftables, dnsmasq-full, AdGuard Home, SmartDNS, ZeroTier and QoSify with CAKE.
+- **Networking** — WireGuard, firewall4, nftables, dnsmasq-full, AdGuard Home, SmartDNS, ZeroTier and QoSify with CAKE.
 - **Proxies** — PassWall2 with Xray and sing-box, OpenClash with the stable Mihomo core, and HomeProxy.
 - **File services** — aria2, rclone and vsftpd.
 

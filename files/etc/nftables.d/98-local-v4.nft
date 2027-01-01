@@ -1,0 +1,9 @@
+# Included inside inet fw4. Only guard the GL-MT6000 WAN.
+chain local_v4_forward {
+	type filter hook forward priority -5; policy accept;
+	meta nfproto ipv6 oifname "eth1" counter reject with icmpv6 type no-route
+}
+chain local_v4_output {
+	type filter hook output priority -5; policy accept;
+	meta nfproto ipv6 oifname "eth1" counter reject with icmpv6 type no-route
+}

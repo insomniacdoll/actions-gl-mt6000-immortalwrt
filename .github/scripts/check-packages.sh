@@ -7,6 +7,7 @@ if [[ $# -ne 3 || ( $1 != config && $1 != manifest ) ]]; then
 fi
 
 required=(
+  kmod-wireguard wireguard-tools luci-proto-wireguard
   apk-openssl luci-app-package-manager
   firewall4 nftables-json dnsmasq-full miniupnpd-nftables ipset kmod-ipt-ipset
   kmod-nft-core kmod-nft-fib kmod-nft-nat kmod-nft-fullcone kmod-nft-offload
