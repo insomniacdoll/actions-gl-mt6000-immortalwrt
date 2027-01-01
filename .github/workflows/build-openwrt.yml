@@ -174,7 +174,7 @@ jobs:
           echo "::error::Kconfig reported a dependency cycle"
           exit 1
         fi
-        bash "$GITHUB_WORKSPACE/.github/scripts/check-network.sh" config .config
+        bash "$GITHUB_WORKSPACE/.github/scripts/check-packages.sh" config .config "$GITHUB_WORKSPACE/$CONFIG_FILE"
         llvm_root=/usr/lib/llvm-22
         if ! grep -Fxq 'CONFIG_USE_LLVM_HOST=y' .config ||
            ! grep -Fxq "CONFIG_BPF_TOOLCHAIN_HOST_PATH=\"$llvm_root\"" .config ||
@@ -186,8 +186,8 @@ jobs:
           "$llvm_root/bin/$tool" --version
         done
         "$llvm_root/bin/llc" --version | grep -E '^[[:space:]]*bpfel[[:space:]]'
-        # Verify built-in LuCI apps and proxy settings against the resolved configuration.
-        grep -E '^(CONFIG_PACKAGE_(luci-app-[[:alnum:]-]+|luci-app-passwall2_Basic_Core_All|adguardhome|xray-core|sing-box|hysteria|naiveproxy|tuic-client|v2ray-plugin|mihomo-meta|opkg)=y|CONFIG_SING_BOX_BUILD_NAIVE_OUTBOUND=y|# CONFIG_USE_APK is not set)$' \
+        # Verify proxy settings against the resolved configuration.
+        grep -E '^(CONFIG_PACKAGE_(luci-app-passwall2_Basic_Core_All|adguardhome|xray-core|sing-box|hysteria|naiveproxy|tuic-client|v2ray-plugin|mihomo-meta)|CONFIG_SING_BOX_BUILD_NAIVE_OUTBOUND)=y$' \
           "$GITHUB_WORKSPACE/$CONFIG_FILE" > "$RUNNER_TEMP/expected-config"
         while IFS= read -r setting; do
           grep -Fxq "$setting" .config || { echo "::error::defconfig did not retain $setting"; exit 1; }
@@ -209,12 +209,12 @@ jobs:
         [ -s DEVICE_NAME ] && echo "DEVICE_NAME=_$(cat DEVICE_NAME)" >> $GITHUB_ENV
         echo "FILE_DATE=_$(date +"%Y%m%d%H%M")" >> $GITHUB_ENV
 
-    - name: Verify GL-MT6000 network packages
+    - name: Verify GL-MT6000 APK, LuCI and network packages
       run: |
         target=openwrt/bin/targets/mediatek/filogic
         manifests=("$target"/*-glinet_gl-mt6000.manifest)
         [[ ${#manifests[@]} -eq 1 && -s "${manifests[0]}" ]] || { echo "::error::Expected one MT6000 manifest"; exit 1; }
-        bash .github/scripts/check-network.sh manifest "${manifests[0]}"
+        bash .github/scripts/check-packages.sh manifest "${manifests[0]}" "$CONFIG_FILE"
         cp openwrt/.config "$target/config.full"
 
     - name: Check space usage

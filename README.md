@@ -12,10 +12,16 @@ The workflow keeps the three latest [GitHub Releases](https://github.com/insomni
 | `config.full` | Resolved build settings. |
 | `*.manifest` | Packages included in the firmware. |
 
+## Package management
+
+The firmware uses `apk-openssl`. Run `apk update` to refresh indexes and `apk add <package>` to install a package. When upgrading from an opkg build, reinstall any extra packages from compatible APK sources. Old `.ipk` files and opkg feed lists are incompatible with APK.
+
+The build uses all feeds in [feeds.conf.default](feeds.conf.default). Only repositories available on the ImmortalWrt snapshot server are enabled in `/etc/apk/repositories.d/distfeeds.list`. Use the matching `OpenWrt_bin_*` artifact for packages from build-only feeds such as PassWall2.
+
 ## Copy and customize
 
 1. Fork the repository or copy all files, including `.config` and `.github/`. Enable GitHub Actions.
-2. Edit [`.config`](.config) to select packages and set the root filesystem partition size (448 MiB by default). Review the [network package checks](.github/scripts/check-network.sh) when changing defaults.
+2. Edit [`.config`](.config) to select packages and set the root filesystem partition size (448 MiB by default). Review the [package checks](.github/scripts/check-packages.sh) when changing defaults.
 3. Adjust the [package feeds](feeds.conf.default), [LAN address](diy-part2.sh) or [build schedule](.github/workflows/build-openwrt.yml).
 4. Commit your changes to the default branch. Select **Actions → Build OpenWrt → Run workflow**.
 

@@ -19,6 +19,20 @@ grep -Fq 'lan) ipad=${ipaddr:-"192.168.88.1"}' "$config_generate" || {
     exit 1
 }
 
+# LuCI Rclone uses the legacy opkg API only to decide which web UI links to show.
+rclone_model=feeds/luci/applications/luci-app-rclone/luasrc/model/cbi/rclone.lua
+if [[ -f "$rclone_model" ]] && grep -Fq 'luci.model.ipkg' "$rclone_model"; then
+    sed -i \
+        -e "/^local ipkg = require('luci\.model\.ipkg')$/d" \
+        -e 's|ipkg\.installed("rclone-webui-react")|fs.access("/www/rclone-webui-react")|g' \
+        -e 's|ipkg\.installed("rclone-ng")|fs.access("/www/RcloneNg")|g' \
+        "$rclone_model"
+    if grep -Fq 'ipkg' "$rclone_model"; then
+        echo "Unexpected legacy package check in $rclone_model" >&2
+        exit 1
+    fi
+fi
+
 # Match the archive produced by gen-cargo-vendor-tarball.sh. Only replace
 # the stale PKG_HASH from immortalwrt/packages@ea985e8066aa.
 ss_makefile=feeds/packages/net/shadowsocks-rust/Makefile
